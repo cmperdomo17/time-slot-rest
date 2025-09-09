@@ -1,0 +1,206 @@
+classDiagram
+    %% PAQUETE: dataaccess.model (Entities)
+    class CourseEntity {
+        -Long id
+        -String code
+        -SubjectEntity subject
+        -Integer semester
+        -String group
+        -ArrayList~TimeSlotEntity~ schedules
+    }
+
+    class SubjectEntity {
+        -Long id
+        -String name
+        -Integer credits
+        -String academicProgram
+        -ArrayList~CourseEntity~ courseList
+    }
+
+    class TimeSlotEntity {
+        -Long id
+        -String day
+        -LocalTime startTime
+        -LocalTime endTime
+        -CourseEntity course
+        -PhysicalSpaceEntity physicalSpace
+        -List~TeacherEntity~ teachers
+        +isValidDay(String) boolean
+        +getDayDisplayName() String
+    }
+
+    class PhysicalSpaceEntity {
+        -Long id
+        -String name
+        -String type
+        -Integer capacity
+        -Boolean active
+    }
+
+    class TeacherEntity {
+        -Long id
+        -String name
+        -String lastName
+        -String email
+        -ArrayList~TimeSlotEntity~ schedules
+    }
+
+    %% PAQUETE: dataaccess.repository
+    class TimeSlotRepository {
+        -Map~Long,TimeSlotEntity~ timeSlotMap
+        +save(TimeSlotEntity) TimeSlotEntity
+        +update(Long, TimeSlotEntity) TimeSlotEntity
+        +findById(Long) Optional~TimeSlotEntity~
+        +findAll() List~TimeSlotEntity~
+        +delete(Long) void
+    }
+
+    class CourseRepository {
+        -Map~Long,CourseEntity~ courseMap
+        +findById(Long) Optional~CourseEntity~
+        +findAll() List~CourseEntity~
+        +existsById(Long) boolean
+    }
+
+    %% PAQUETE: facade.dto
+    class TimeSlotDTO {
+        -Long id
+        -String day
+        -LocalTime startTime
+        -LocalTime endTime
+        -Long courseId
+        -Long physicalSpaceId
+        -List~Long~ teacherIds
+    }
+
+    class TimeSlotResponseDTO {
+        -String responseCode
+        -String message
+        -TimeSlotDTO timeSlot
+        +success(String, TimeSlotDTO) TimeSlotResponseDTO
+        +error(String) TimeSlotResponseDTO
+    }
+
+    %% PAQUETE: facade.mapper
+    class TimeSlotMapper {
+        +createTimeSlotMapperBean() TimeSlotMapperBean
+    }
+
+    class TimeSlotMapperBean {
+        +toDTO(TimeSlotEntity) TimeSlotDTO
+        +toEntity(TimeSlotDTO) TimeSlotEntity
+    }
+
+    %% PAQUETE: facade.services
+    class ITimeSlotService {
+        <<interface>>
+        +findAll() List~TimeSlotDTO~
+        +findById(Long) TimeSlotDTO
+        +save(TimeSlotDTO) TimeSlotDTO
+        +update(Long, TimeSlotDTO) TimeSlotDTO
+        +deleteById(Long) void
+    }
+
+    class TimeSlotServiceImpl {
+        -TimeSlotRepository timeSlotRepository
+        -TimeSlotMapperBean timeSlotMapper
+        -TimeSlotValidator timeSlotValidationChain
+        +findAll() List~TimeSlotDTO~
+        +findById(Long) TimeSlotDTO
+        +save(TimeSlotDTO) TimeSlotDTO
+        +update(Long, TimeSlotDTO) TimeSlotDTO
+        +deleteById(Long) void
+        -generateNextId() Long
+    }
+
+    %% PAQUETE: chain (Validación)
+    class TimeSlotValidator {
+        <<interface>>
+        +setNext(TimeSlotValidator) TimeSlotValidator
+        +validate(TimeSlotEntity, Long) void
+    }
+
+    class AbstractTimeSlotValidator {
+        <<abstract>>
+        -TimeSlotValidator nextValidator
+        +setNext(TimeSlotValidator) TimeSlotValidator
+        +validate(TimeSlotEntity, Long) void
+        #doValidate(TimeSlotEntity, Long) void*
+    }
+
+    class TimeRangeValidator {
+        -LocalTime START_LIMIT
+        -LocalTime END_LIMIT
+        -Set~String~ ALLOWED_DAYS
+        #doValidate(TimeSlotEntity, Long) void
+    }
+
+    class PhysicalSpaceConflictValidator {
+        -TimeSlotRepository timeSlotRepository
+        -PhysicalSpaceRepository physicalSpaceRepository
+        #doValidate(TimeSlotEntity, Long) void
+        -timeSlotsOverlap(LocalTime, LocalTime, LocalTime, LocalTime) boolean
+    }
+
+    class TeacherConflictValidator {
+        -TimeSlotRepository timeSlotRepository
+        -TeacherRepository teacherRepository
+        #doValidate(TimeSlotEntity, Long) void
+        -timeSlotsOverlap(LocalTime, LocalTime, LocalTime, LocalTime) boolean
+    }
+
+    %% PAQUETE: controllers
+    class TimeSlotController {
+        -ITimeSlotService timeSlotService
+        +findAll() ResponseEntity~List~TimeSlotDTO~~
+        +findById(Long) ResponseEntity~TimeSlotDTO~
+        +create(TimeSlotDTO) ResponseEntity~TimeSlotDTO~
+        +update(Long, TimeSlotDTO) ResponseEntity~TimeSlotDTO~
+        +delete(Long) ResponseEntity~Void~
+    }
+
+    %% PAQUETE: facade.exception
+    class BusinessRuleException {
+        +BusinessRuleException(String)
+        +BusinessRuleException(String, Throwable)
+    }
+
+    class GlobalExceptionHandler {
+        +handleBusinessRuleException(BusinessRuleException) ResponseEntity
+        +handleResourceNotFoundException(ResourceNotFoundException) ResponseEntity
+        +handleGenericException(Exception) ResponseEntity
+    }
+
+    %% RELACIONES ENTRE ENTIDADES
+    CourseEntity ||--o{ TimeSlotEntity : "1..*"
+    SubjectEntity ||--o{ CourseEntity : "1..*" 
+    TimeSlotEntity }o--|| PhysicalSpaceEntity : "*..1"
+    TimeSlotEntity }o--o{ TeacherEntity : "*..*"
+
+    %% RELACIONES ARQUITECTURALES
+    TimeSlotRepository --> TimeSlotEntity : manages
+    CourseRepository --> CourseEntity : manages
+    
+    TimeSlotServiceImpl ..|> ITimeSlotService : implements
+    TimeSlotServiceImpl --> TimeSlotRepository : uses
+    TimeSlotServiceImpl --> TimeSlotMapperBean : uses
+    TimeSlotServiceImpl --> TimeSlotValidator : uses
+    
+    TimeSlotController --> ITimeSlotService : uses
+    
+    TimeSlotMapper --> TimeSlotMapperBean : creates
+    TimeSlotMapperBean --> TimeSlotEntity : converts
+    TimeSlotMapperBean --> TimeSlotDTO : converts
+    
+    %% CHAIN OF RESPONSIBILITY
+    AbstractTimeSlotValidator ..|> TimeSlotValidator : implements
+    TimeRangeValidator --|> AbstractTimeSlotValidator : extends
+    PhysicalSpaceConflictValidator --|> AbstractTimeSlotValidator : extends
+    TeacherConflictValidator --|> AbstractTimeSlotValidator : extends
+    
+    TimeRangeValidator --> PhysicalSpaceConflictValidator : next
+    PhysicalSpaceConflictValidator --> TeacherConflictValidator : next
+
+    %% EXCEPCIONES
+    TimeSlotServiceImpl --> BusinessRuleException : throws
+    GlobalExceptionHandler --> BusinessRuleException : handles
